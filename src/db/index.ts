@@ -303,11 +303,17 @@ export const createDefaultSettings = (): UserSettings => ({
 export const createUser = async (name: string, buddyName: string): Promise<User> => {
   const userId = generateId();
   const now = Date.now();
+  const safeName = name.trim().slice(0, 20);
+  const safeBuddyName = buddyName.trim().slice(0, 20);
+
+  if (!safeName || !safeBuddyName) {
+    throw new Error('用户名和伙伴名不能为空');
+  }
 
   const user: User = {
     id: userId,
-    name,
-    buddyName,
+    name: safeName,
+    buddyName: safeBuddyName,
     createdAt: now,
     lastActiveAt: now,
     settings: createDefaultSettings(),

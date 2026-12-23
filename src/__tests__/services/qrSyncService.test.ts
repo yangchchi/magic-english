@@ -145,6 +145,16 @@ describe('QRSyncService', () => {
         expect(parsed).toBeNull();
       }
     });
+
+    it('超长内容应该返回 null', () => {
+      const parsed = parseQRContent(`MEB:${'A'.repeat(9000)}`);
+      expect(parsed).toBeNull();
+    });
+
+    it('畸形结构应该返回 null', () => {
+      const payload = btoa(encodeURIComponent(JSON.stringify({ hello: 'world' })));
+      expect(parseQRContent(`MEB:${payload}`)).toBeNull();
+    });
   });
 
   describe('generateProgressReport', () => {

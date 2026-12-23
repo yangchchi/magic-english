@@ -48,7 +48,9 @@ export const Certificate: React.FC<CertificateProps> = ({
       });
       
       const link = document.createElement('a');
-      link.download = `${studentName}-魔法证书-${date}.png`;
+      const safeName = studentName.replace(/[\\/:*?"<>|]/g, '_').slice(0, 40) || 'student';
+      const safeDate = date.replace(/[\\/:*?"<>|]/g, '_').slice(0, 20);
+      link.download = `${safeName}-魔法证书-${safeDate}.png`;
       link.href = canvas.toDataURL('image/png');
       link.click();
     } catch (error) {

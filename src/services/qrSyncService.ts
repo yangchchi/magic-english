@@ -5,6 +5,11 @@
 
 import { db } from '@/db';
 
+const MAX_QR_CONTENT_LENGTH = 8192;
+const MAX_NAME_LENGTH = 20;
+const MAX_COMPLETED_NODES = 500;
+const MAX_NODE_ID_LENGTH = 64;
+
 // 同步数据结构
 export interface SyncData {
   version: string;
@@ -85,18 +90,66 @@ export const generateQRContent = async (userId: string): Promise<string | null> 
   return `MEB:${compressed}`;
 };
 
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+const isBoundedString = (value: unknown, maxLength: number): value is string =>
+  typeof value === 'string' && value.length > 0 && value.length <= maxLength;
+
+const isFiniteNumber = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isFinite(value);
+
+/**
+ * 校验二维码同步数据结构，拒绝畸形或超大载荷
+ */
+const isSyncData = (value: unknown): value is SyncData => {
+  if (!isRecord(value) || !isRecord(value.user) || !isRecord(value.progress)) {
+    return false;
+  }
+
+  const { user, progress } = value;
+  if (
+    !isBoundedString(value.version, 16) ||
+    !isFiniteNumber(value.timestamp) ||
+    (value.type !== 'progress' && value.type !== 'full') ||
+    !isBoundedString(value.checksum, 32) ||
+    !isBoundedString(user.name, MAX_NAME_LENGTH) ||
+    !isBoundedString(user.buddyName, MAX_NAME_LENGTH) ||
+    !isFiniteNumber(progress.level) ||
+    !isFiniteNumber(progress.magicPower) ||
+    !isFiniteNumber(progress.buddyStage) ||
+    !isFiniteNumber(progress.totalReadingTime) ||
+    !isFiniteNumber(progress.totalStoriesRead) ||
+    !isFiniteNumber(progress.streakDays) ||
+    !Array.isArray(progress.completedNodes) ||
+    progress.completedNodes.length > MAX_COMPLETED_NODES
+  ) {
+    return false;
+  }
+
+  return progress.completedNodes.every(
+    (nodeId) => typeof nodeId === 'string' && nodeId.length > 0 && nodeId.length <= MAX_NODE_ID_LENGTH
+  );
+};
+
 /**
  * 解析二维码内容
  */
 export const parseQRContent = (content: string): SyncData | null => {
   try {
-    if (!content.startsWith('MEB:')) {
+    if (!content.startsWith('MEB:') || content.length > MAX_QR_CONTENT_LENGTH) {
       return null;
     }
 
     const compressed = content.slice(4);
     const jsonStr = decodeURIComponent(atob(compressed));
-    const data: SyncData = JSON.parse(jsonStr);
+    const parsed: unknown = JSON.parse(jsonStr);
+
+    if (!isSyncData(parsed)) {
+      return null;
+    }
+
+    const data = parsed;
 
     // 验证校验和
     const checksum = data.checksum;
